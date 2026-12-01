@@ -74,8 +74,23 @@
       setStatus(`${targetKey} fethedildi (${ownerName})`);
     }
 
-    fetch("https://raw.githubusercontent.com/alpers/Turkey-Maps-GeoJSON/master/tr-cities-utf8.json")
-      .then((res) => res.json())
+    const sources = [
+      "https://cdn.jsdelivr.net/gh/alpers/Turkey-Maps-GeoJSON@master/tr-cities-utf8.json",
+      "https://raw.githubusercontent.com/alpers/Turkey-Maps-GeoJSON/master/tr-cities-utf8.json"
+    ];
+
+    async function loadGeoJson() {
+      for (const url of sources) {
+        try {
+          const res = await fetch(url);
+          if (!res.ok) continue;
+          return await res.json();
+        } catch (_) {}
+      }
+      throw new Error("NO_SOURCE");
+    }
+
+    loadGeoJson()
       .then((geojson) => {
         const layer = L.geoJSON(geojson, {
           style: baseStyle,
@@ -92,7 +107,7 @@
         setStatus("Gerçek Türkiye il sınırları yüklendi.");
       })
       .catch(() => {
-        setStatus("İl sınır verisi yüklenemedi, internet bağlantısını kontrol et.");
+        setStatus("İl sınır verisi yüklenemedi, Wi-Fi veya VPN/DNS ayarını kontrol et.");
       });
 
     document.getElementById("test-btn").addEventListener("click", () => {
