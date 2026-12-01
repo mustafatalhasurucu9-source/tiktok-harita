@@ -74,28 +74,16 @@
       setStatus(`${targetKey} fethedildi (${ownerName})`);
     }
 
-    const sources = [
-      "https://cdn.jsdelivr.net/gh/alpers/Turkey-Maps-GeoJSON@master/tr-cities-utf8.json",
-      "https://raw.githubusercontent.com/alpers/Turkey-Maps-GeoJSON/master/tr-cities-utf8.json"
-    ];
-
-    async function loadGeoJson() {
-      for (const url of sources) {
-        try {
-          const res = await fetch(url);
-          if (!res.ok) continue;
-          return await res.json();
-        } catch (_) {}
-      }
-      throw new Error("NO_SOURCE");
-    }
-
-    loadGeoJson()
+    fetch("./tr-cities.json")
+      .then((res) => {
+        if (!res.ok) throw new Error("FILE_MISSING");
+        return res.json();
+      })
       .then((geojson) => {
         const layer = L.geoJSON(geojson, {
           style: baseStyle,
           onEachFeature: (feature, lyr) => {
-            const name = feature.properties && (feature.properties.name || feature.properties.NAME_1 || feature.properties.il);
+            const name = feature.properties && feature.properties.name;
             if (name) {
               layersByCity[name] = lyr;
               cityNames.push(name);
@@ -104,10 +92,10 @@
           }
         }).addTo(map);
         map.fitBounds(layer.getBounds(), { padding: [20, 20] });
-        setStatus("Gerçek Türkiye il sınırları yüklendi.");
+        setStatus("81 il sınırları yüklendi.");
       })
       .catch(() => {
-        setStatus("İl sınır verisi yüklenemedi, Wi-Fi veya VPN/DNS ayarını kontrol et.");
+        setStatus("tr-cities.json bulunamadı, deponun kök dizinine ekle.");
       });
 
     document.getElementById("test-btn").addEventListener("click", () => {
