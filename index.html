@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Türkiye Canlı Fetih Haritası</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { background: #07111e; color: #f1f5f9; overflow: hidden; }
+    #top-bar {
+      position: fixed; top: 10px; left: 10px; right: 10px; z-index: 20;
+      display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+      background: rgba(10, 22, 38, 0.9); backdrop-filter: blur(8px);
+      padding: 10px; border-radius: 12px; border: 1px solid rgba(148, 163, 184, 0.25);
+    }
+    input, button {
+      padding: 8px 10px; border-radius: 8px; border: 1px solid #334155;
+      background: #0f172a; color: #fff; font-size: 13px;
+    }
+    input { flex: 1; min-width: 140px; }
+    button { background: #16a34a; border-color: #22c55e; font-weight: 600; cursor: pointer; }
+    #status { font-size: 12px; color: #38bdf8; width: 100%; }
+    canvas { display: block; width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="top-bar">
+    <input id="wsUrl" type="text" placeholder="wss://...onrender.com" />
+    <input id="tiktokUser" type="text" placeholder="TikTok kullanıcı adı (@sız)" />
+    <button id="connectBtn">Bağlan</button>
+    <button id="testBtn" type="button" style="background:#2563eb;border-color:#3b82f6;">Test Fetih</button>
+    <div id="status">Durum: Sunucu adresi ve kullanıcı adı girip Bağlan'a bas.</div>
+  </div>
+  <canvas id="mapCanvas"></canvas>
+
+  <script>
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    const statusEl = document.getElementById('status');
+    const wsUrlInput = document.getElementById('wsUrl');
+    const userInput = document.getElementById('tiktokUser');
+
+    // Render adresini otomatik bağlamak için sayfa adresinden türetiyoruz
+    const defaultWs = window.location.hostname.includes('onrender.com')
+      ? `wss://${window.location.hostname}`
+      : 'wss://tiktok-harita.onrender.com';
+    wsUrlInput.value = defaultWs;
+
+    const CITIES = [
+      ["Adana",0.58,0.74],["Adıyaman",0.68,0.68],["Afyonkarahisar",0.34,0.52],["Ağrı",0.89,0.44],["Aksaray",0.53,0.56],
+      ["Amasya",0.61,0.34],["Ankara",0.45,0.44],["Antalya",0.34,0.76],["Ardahan",0.84,0.24],["Artvin",0.79,0.25],
+      ["Aydın",0.20,0.65],["Balıkesir",0.19,0.44],["Bartın",0.46,0.24],["Batman",0.78,0.64],["Bayburt",0.75,0.36],
+      ["Bilecik",0.29,0.41],["Bingöl",0.75,0.52],["Bitlis",0.82,0.57],["Bolu",0.41,0.34],["Burdur",0.31,0.67],
+      ["Bursa",0.24,0.40],["Çanakkale",0.13,0.41],["Çankırı",0.50,0.37],["Çorum",0.56,0.37],["Denizli",0.26,0.65],
+      ["Diyarbakır",0.73,0.61],["Düzce",0.38,0.32],["Edirne",0.11,0.25],["Elazığ",0.70,0.55],["Erzincan",0.71,0.44],
+      ["Erzurum",0.80,0.41],["Eskişehir",0.35,0.45],["Gaziantep",0.65,0.73],["Giresun",0.68,0.33],["Gümüşhane",0.73,0.36],
+      ["Hakkari",0.88,0.68],["Hatay",0.60,0.82],["Iğdır",0.92,0.41],["Isparta",0.34,0.65],["İstanbul",0.22,0.29],
+      ["İzmir",0.16,0.57],["Kahramanmaraş",0.62,0.67],["Karabük",0.45,0.29],["Karaman",0.47,0.72],["Kars",0.87,0.31],
+      ["Kastamonu",0.50,0.27],["Kayseri",0.58,0.55],["Kırıkkale",0.49,0.45],["Kırklareli",0.16,0.23],["Kırşehir",0.52,0.50],
+      ["Kilis",0.63,0.77],["Kocaeli",0.27,0.32],["Konya",0.44,0.63],["Kütahya",0.28,0.49],["Malatya",0.67,0.59],
+      ["Manisa",0.19,0.54],["Mardin",0.76,0.70],["Mersin",0.49,0.76],["Muğla",0.21,0.73],["Muş",0.80,0.53],
+      ["Nevşehir",0.55,0.54],["Niğde",0.54,0.63],["Ordu",0.65,0.31],["Osmaniye",0.61,0.74],["Rize",0.75,0.28],
+      ["Sakarya",0.33,0.33],["Samsun",0.59,0.28],["Siirt",0.82,0.64],["Sinop",0.54,0.22],["Sivas",0.64,0.45],
+      ["Şanlıurfa",0.70,0.72],["Şırnak",0.83,0.69],["Tekirdağ",0.16,0.29],["Tokat",0.62,0.38],["Trabzon",0.72,0.30],
+      ["Tunceli",0.71,0.49],["Uşak",0.25,0.55],["Van",0.87,0.56],["Yalova",0.25,0.34],["Yozgat",0.56,0.45],["Zonguldak",0.43,0.25]
+    ];
+
+    const TR_OUTLINE = [
+      [0.10,0.26],[0.15,0.21],[0.21,0.27],[0.26,0.31],[0.36,0.30],[0.45,0.22],[0.55,0.20],
+      [0.64,0.29],[0.75,0.25],[0.85,0.22],[0.93,0.36],[0.91,0.58],[0.89,0.72],[0.76,0.74],
+      [0.62,0.84],[0.56,0.76],[0.45,0.78],[0.33,0.80],[0.21,0.77],[0.16,0.62],[0.14,0.44],[0.10,0.30]
+    ];
+
+    const owners = new Map();
+    const beams = [];
+    const likeCounters = new Map();
+    let radarAngle = 0;
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function getMapRect() {
+      const padX = canvas.width * 0.06;
+      const padY = canvas.height * 0.14;
+      return { x: padX, y: padY, w: canvas.width - padX * 2, h: canvas.height - padY * 1.4 };
+    }
+
+    function toScreen(nx, ny) {
+      const r = getMapRect();
+      return { x: r.x + nx * r.w, y: r.y + ny * r.h };
+    }
+
+    function loadAvatar(url) {
+      if (!url) return null;
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.src = url;
+      return img;
+    }
+
+    function conquerCities(userInfo, count) {
+      for (let i = 0; i < count; i++) {
+        const unowned = CITIES.filter(c => !owners.has(c[0]));
+        const pool = unowned.length > 0 ? unowned : CITIES;
+        const picked = pool[Math.floor(Math.random() * pool.length)];
+        const cityName = picked[0];
+        const targetPos = toScreen(picked[1], picked[2]);
+
+        owners.set(cityName, {
+          username: userInfo.username,
+          nickname: userInfo.nickname || userInfo.username,
+          avatarUrl: userInfo.avatarUrl,
+          img: loadAvatar(userInfo.avatarUrl)
+        });
+
+        beams.push({
+          x: targetPos.x,
+          y: targetPos.y,
+          radius: 6,
+          alpha: 1,
+          label: `${userInfo.nickname || userInfo.username} -> ${cityName}`
+        });
+      }
+    }
+
+    function handleEvent(msg) {
+      if (msg.type === 'STATUS') {
+        statusEl.textContent = `Durum: ${msg.message}`;
+        return;
+      }
+      if (msg.type === 'GIFT_EVENT') {
+        const p = msg.payload;
+        const citiesToConquer = Math.max(1, Number(p.repeatCount || 1));
+        conquerCities(p, citiesToConquer);
+        statusEl.textContent = `Hediye: ${p.nickname || p.username} (${p.giftName || 'Hediye'}) -> +${citiesToConquer} Şehir!`;
+      }
+      if (msg.type === 'LIKE_EVENT') {
+        const p = msg.payload;
+        const key = p.username || 'izleyici';
+        const total = (likeCounters.get(key) || 0) + Number(p.likeCount || 1);
+        const earnedBlocks = Math.floor(total / 100);
+        likeCounters.set(key, total % 100);
+        if (earnedBlocks > 0) {
+          const gainedCities = earnedBlocks * 2;
+          conquerCities(p, gainedCities);
+          statusEl.textContent = `Beğeni: ${p.nickname || key} 100 beğeni barajını geçti -> +${gainedCities} Şehir!`;
+        }
+      }
+    }
+
+    let ws = null;
+    document.getElementById('connectBtn').addEventListener('click', () => {
+      const url = wsUrlInput.value.trim().replace(/^https:\/\//, 'wss://').replace(/^http:\/\//, 'ws://');
+      const username = userInput.value.trim().replace(/^@/, '');
+      if (!url || !username) {
+        statusEl.textContent = 'Durum: Lütfen sunucu adresi ve TikTok kullanıcı adı gir.';
+        return;
+      }
+      if (ws) ws.close();
+      statusEl.textContent = 'Durum: Sunucuya bağlanılıyor...';
+      ws = new WebSocket(url);
+      ws.onopen = () => ws.send(JSON.stringify({ type: 'CONNECT_TIKTOK', username }));
+      ws.onmessage = (ev) => { try { handleEvent(JSON.parse(ev.data)); } catch (e) {} };
+      ws.onerror = () => { statusEl.textContent = 'Durum: Bağlantı hatası (Render uyanıyor olabilir, birazdan tekrar dene).'; };
+    });
+
+    document.getElementById('testBtn').addEventListener('click', () => {
+      handleEvent({
+        type: 'GIFT_EVENT',
+        payload: { username: 'test_gezgin', nickname: 'Gezgin', giftName: 'Gül', repeatCount: 1, avatarUrl: '' }
+      });
+    });
+
+    function draw() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      const grad = ctx.createRadialGradient(canvas.width * 0.5, canvas.height * 0.55, 50, canvas.width * 0.5, canvas.height * 0.55, canvas.width * 0.7);
+      grad.addColorStop(0, '#0c2440');
+      grad.addColorStop(1, '#050b14');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.save();
+      ctx.beginPath();
+      TR_OUTLINE.forEach(([nx, ny], idx) => {
+        const pt = toScreen(nx, ny);
+        if (idx === 0) ctx.moveTo(pt.x, pt.y);
+        else ctx.lineTo(pt.x, pt.y);
+      });
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(20, 48, 78, 0.78)';
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = '#38bdf8';
+      ctx.stroke();
+      ctx.clip();
+
+      const center = toScreen(0.5, 0.5);
+      radarAngle += 0.015;
+      ctx.save();
+      ctx.translate(center.x, center.y);
+      ctx.rotate(radarAngle);
+      const radarGrad = ctx.createLinearGradient(0, 0, canvas.width * 0.45, 0);
+      radarGrad.addColorStop(0, 'rgba(56, 189, 248, 0.22)');
+      radarGrad.addColorStop(1, 'rgba(56, 189, 248, 0)');
+      ctx.fillStyle = radarGrad;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, canvas.width * 0.5, -0.18, 0.18);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+      ctx.restore();
+
+      CITIES.forEach(([name, nx, ny]) => {
+        const pt = toScreen(nx, ny);
+        const owner = owners.get(name);
+        if (owner) {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 15, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(34, 197, 94, 0.28)';
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = '#4ade80';
+          ctx.stroke();
+
+          if (owner.img && owner.img.complete && owner.img.naturalWidth > 0) {
+            ctx.save();
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 11, 0, Math.PI * 2);
+            ctx.clip();
+            ctx.drawImage(owner.img, pt.x - 11, pt.y - 11, 22, 22);
+            ctx.restore();
+          } else {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 10, 0, Math.PI * 2);
+            ctx.fillStyle = '#22c55e';
+            ctx.fill();
+          }
+          ctx.font = 'bold 10px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#ffffff';
+          ctx.fillText(`${name} (${owner.nickname})`, pt.x, pt.y + 22);
+        } else {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 3.2, 0, Math.PI * 2);
+          ctx.fillStyle = '#94a3b8';
+          ctx.fill();
+          ctx.font = '9px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+          ctx.fillText(name, pt.x, pt.y + 11);
+        }
+      });
+
+      for (let i = beams.length - 1; i >= 0; i--) {
+        const b = beams[i];
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(250, 204, 21, ${b.alpha})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.font = 'bold 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillStyle = `rgba(254, 240, 138, ${b.alpha})`;
+        ctx.fillText(b.label, b.x, b.y - 18 - (1 - b.alpha) * 20);
+        b.radius += 1.6;
+        b.alpha -= 0.02;
+        if (b.alpha <= 0) beams.splice(i, 1);
+      }
+
+      requestAnimationFrame(draw);
+    }
+    draw();
+  </script>
+</body>
+</html>
